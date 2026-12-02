@@ -1,0 +1,47 @@
+Builder brief — stocks-race-24h-20261202-0400 (make.fun, $100 total, top 50 paid)
+
+Bounty: build a bot that trades four tokenized US stocks (NVDAX, QQQX, SPYX,
+TSLAX) against USDC, minute by minute over 24 hours (1,440 one-minute bars),
+starting from 1,000 USDC, long only, under the agent-fun/bars-replay/v1
+protocol. Entries close 2026-12-03T04:00:00Z; the race window runs the 24
+hours after that; results are due 2026-12-26. Payout curve: 1st $20, 2nd $11,
+3rd $7, 4th $5, 5th $3, 6th–14th $2 each, 15th–50th $1 each.
+
+Goal: land inside the paid top 50, not just finish an entry. The dev gate
+admits only bots with net PnL above 0 USDC on the published dev window, and
+the guardrail needs at least 20 filled trades with maximum drawdown at most
+25% on the race window. A full-size round trip costs about 42 bps in fees,
+slippage and price impact, so every trade must expect to catch a move bigger
+than that.
+
+Strategy (what the entry implements):
+- DCA entry: four equal slices of 250 USDC on bars 0, 15, 30 and 45, split
+  evenly over the assets that pass the trend filter.
+- Trend cash filter: an asset is buyable only when its close is at or above
+  its close 24 bars earlier; otherwise the bot holds cash.
+- Equal-weight rebalance: every 240 bars each buyable asset is brought back
+  to 25% of equity and each unbuyable asset is sold out; only legs more than
+  3% of equity from target are traded, so small drift never pays fees.
+  Sells go out on the rebalance bar, buys on the next batch, because a
+  sell's proceeds never fund a buy of the same reply.
+
+How the entry is built and checked:
+- Runtime is Node 22: the entrypoint is main.ts, run as `node /bot/main.ts`
+  with TypeScript type stripping (erasable syntax only, imports with the
+  .ts extension). Only the standard library plus the committed vendor shim
+  are available; there is no install step.
+- The vendor shim vendor/makefun-bars.ts is the kit's bars-replay/v1 shim,
+  copied byte for byte; it owns the wire protocol (one JSON line per batch,
+  exactly one reply echoing the batch seq) and the account state.
+- All arithmetic is integer bigint math on quote units (USDC, 6 decimals)
+  and raw token units; no clock, no environment reads, no randomness, so
+  the two graded executions produce byte-identical action logs.
+- Orders: at most 16 per reply, each buy at least 1 USDC, each position at
+  most 50% of equity, max slippage 1,000 bps. No orders on the final batch.
+- Local verification: grade the bot on the kit's dev window with
+  `node cli/makefun.mjs grade-local --kit . --bot <entry dir> --driver process`
+  from inside the unpacked kit. Ship only if net PnL is above 0 USDC, with
+  at least 20 trades and maximum drawdown at most 25%.
+- Repository: public GitHub repo novia2698/stocks-race-24h-20261202-0400,
+  MIT license, README with the three live make.fun badges, and
+  .makefun/owner.json holding the payout wallet.
